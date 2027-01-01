@@ -1,6 +1,6 @@
 # OSRSFlipper
 
-A local Grand Exchange scanner and price archive. The Node process collects data even when the browser is closed. It listens only on IPv4 loopback and needs no RuneScape login.
+A Grand Exchange scanner and price archive. The Node process collects data while it is running, even when the browser is closed. Local runs listen only on IPv4 loopback. No RuneScape login is required.
 
 ## Run
 
@@ -11,6 +11,16 @@ Only run one collector against this database. If the scanner is already open and
 The server does not install a Windows service or start itself on login. When the computer sleeps or the server stops, local sampling pauses. Restarting resumes from the last successful feeds. Missed intervals are not automatically backfilled.
 
 To override the default HTTP port set `PORT`. To include a contact handle with the descriptive API identifier set `WIKI_USER_AGENT` before starting. Use the same browser and origin to retain favourites, budget and filters, which are saved in local storage.
+
+## Deploy on Render
+
+Use **New > Blueprint** with [render.yaml](render.yaml) to create a free Node **Web Service** in Frankfurt. For manual setup, use the repository root, build command `npm ci`, start command `npm start` and health check path `/`. The server provides the page, font and `/api/*` routes together. A Static Site serving `public/` cannot run the collectors or serve the API.
+
+Render supplies `RENDER`, `RENDER_EXTERNAL_HOSTNAME` and `PORT`. On Render the server listens on `0.0.0.0` and accepts the assigned `onrender.com` hostname. The hosted scanner and its market history are public.
+
+Open the **Web Service** URL and check that `/api/market?world=regular` returns JSON. If the page loads but that request returns 404 or HTML, check whether you opened a Static Site. Pushing `render.yaml` does not convert an existing Static Site. Browser settings stay with the URL where you saved them.
+
+Use one instance. [Free services](https://render.com/docs/free) sleep after 15 idle minutes and lose their SQLite history on sleep, restart or redeploy. For continuous collection and durable history, attach a [persistent disk](https://render.com/docs/disks) to a paid instance at `/opt/render/project/src/data`. The hosted archive starts empty and is separate from the one on your computer.
 
 ## Choose a market
 

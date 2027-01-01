@@ -45,7 +45,7 @@ const get = (key, fallback) => {
 const save = (key,value) => localStorage.setItem('flipper.'+key,JSON.stringify(value));
 const favourites = new Set(get('stars', []));
 let world = get('world','regular') === 'hardcore' ? 'hardcore' : 'regular';
-let session = new AbortController(), needsRestart = false;
+let session = new AbortController(), connectionHint = '';
 const state = {query:'', preset:'active', budget:get('budget',null), filters:get('filters',{}), sort:'net', ascending:false};
 let items = [], byId = new Map(), feeds, stats, offline = false, page = 1, tab, selected;
 let range = '24h', lastChart, historyFeed = 'latest', cursors = [null], historyToken = 0;
@@ -66,15 +66,22 @@ const suggested = new Map();
 const suggestionOrder = {sort:'rank', ascending:false};
 const sortOrder = () => tab==='suggested' ? suggestionOrder : state;
 
-// Never display an unlabelled response from a pre-selector server as Hardcore.
+class MarketSetupError extends Error {}
+
 async function marketData(endpoint,params={},timeout=8000) {
   const requested = world;
   const query = new URLSearchParams({world:requested,...params});
   const signal = AbortSignal.any([session.signal,AbortSignal.timeout(timeout)]);
   const response = await fetch('/api/'+endpoint+'?'+query,{signal});
+  // Static hosts can return either a 404 or the HTML page for unknown API routes.
+  if (endpoint==='market' && (response.status===404 ||
+      (response.ok && response.headers.get('Content-Type')?.startsWith('text/html')))) {
+    throw new MarketSetupError('This site did not return market data at /api/market. Open OSRSFlipper from its Node web service.');
+  }
   if (!response.ok) throw new Error('Market request failed');
+  // Never display an unlabelled response from a pre-selector server as Hardcore.
   if ((response.headers.get('X-OSRS-World') ?? 'regular') !== requested) {
-    throw new Error('World mismatch');
+    throw new MarketSetupError('Restart OSRSFlipper to enable Hardcore Worlds. You can still use Regular Worlds.');
   }
   return response.json();
 }
@@ -85,7 +92,7 @@ function showWorld() {
     b.setAttribute('aria-pressed',b.dataset.world===world);
   }
   $('wiki-market').href = 'https://prices.runescape.wiki/'+rules.slug+'/';
-  $('ranking-window').textContent = `We check up to ${rules.hours} hours of local history for ${rules.label}. An item needs trades on both sides in at least three ${rules.interval} intervals. Its average prices must leave a profit after tax in more than half of those intervals.`;
+  $('ranking-window').textContent = `We check up to ${rules.hours} hours of recorded history for ${rules.label}. An item needs trades on both sides in at least three ${rules.interval} intervals. Its average prices must leave a profit after tax in more than half of those intervals.`;
   $('ranking-age').textContent = 'The latest prices must still leave a profit. ' + (world==='hardcore' ?
     'Both trades must be within one hour and the last two-sided interval must have ended within two hours. Quotes over 15 minutes old lose up to half their confidence.' :
     'Both trades and the end of the last interval with both sides must be within 15 minutes.');
@@ -99,7 +106,8 @@ function switchWorld(next) {
   world = next;
   save('world',world);
   showWorld();
-  refreshing = loadingSuggestions = offline = needsRestart = false;
+  refreshing = loadingSuggestions = offline = false;
+  connectionHint = '';
   suggestionData = suggestionError = feeds = stats = lastChart = undefined;
   suggested.clear();
   items = [];
@@ -136,7 +144,7 @@ async function loadSuggestions() {
     const data = await marketData('suggestions');
     if (active===session) suggestionData = data;
   } catch {
-    if (active===session) suggestionError = 'Could not load local price history.';
+    if (active===session) suggestionError = 'Could not load price history.';
   } finally {
     if (active===session) {
       loadingSuggestions = false;
@@ -286,9 +294,9 @@ function renderTable(keepSelection) {
 }
 
 function emptySuggestions() {
-  if (offline) return 'Waiting for the local server to reconnect…';
+  if (offline) return 'Waiting for the market server to reconnect…';
   if (suggestionError) return `<p>${suggestionError}</p><button class="control" id="retry-suggestions">Retry</button>`;
-  if (!suggestionData) return 'Checking local price history…';
+  if (!suggestionData) return 'Checking price history…';
   if (suggestionData.intervals<3) return `${icon('clock')}<h2>Building price history</h2>
     <p>Recorded ${suggestionData.intervals} of the first 3 ${worlds[world].interval} intervals for ${worlds[world].label}. Suggestions appear automatically as trades come in.</p>`;
   if (suggested.size || state.budget) return `${icon('search')}<h2>No matching suggestions</h2>
@@ -386,12 +394,12 @@ async function renderHistory() {
       <div class="scroll"><table><thead><tr><th>${quotes?'Collected':'Interval start'}</th><th>Buy (gp)</th><th>Sell (gp)</th>
       <th>${quotes?'Buy trade':'Buy volume'}</th><th>${quotes?'Sell trade':'Sell volume'}</th></tr></thead><tbody>
       ${rows.map(r=>`<tr><td>${date(r.time)}</td><td>${fmt(r.low)}</td><td>${fmt(r.high)}</td><td>${quotes?r.lowTime?date(r.lowTime):'—':fmt(r.lowVolume)}</td><td>${quotes?r.highTime?date(r.highTime):'—':fmt(r.highVolume)}</td></tr>`).join('')}
-      </tbody></table></div>${rows.length?'':'<div class="blank">No local observations for this item yet.</div>'}`;
+      </tbody></table></div>${rows.length?'':'<div class="blank">No observations for this item yet.</div>'}`;
     $('newer').disabled = cursors.length===1;
     $('older').disabled = !more;
     $('older').dataset.before = rows.at(-1)?.time;
   } catch {
-    if (request===historyToken) $('records').innerHTML = '<div class="blank">Local history unavailable. Reconnecting…</div>';
+    if (request===historyToken) $('records').innerHTML = '<div class="blank">Price history unavailable. Reconnecting…</div>';
   }
 }
 
@@ -405,10 +413,10 @@ function status() {
   const seconds = (feeds?.latest.next || 0) - time;
   $('countdown').textContent = offline?'Reconnecting':seconds>0?'Refresh in '+seconds+'s':'Refreshing';
   $('warning').hidden = !stale;
-  $('warning').textContent = needsRestart ? 'Restart OSRSFlipper to enable Hardcore Worlds. You can still use Regular Worlds.' :
-    (offline?'Disconnected from local server. ':'Market updates delayed. ')+
+  $('warning').textContent = connectionHint ||
+    (offline?'Cannot reach the market server. ':'Market updates delayed. ')+
     (feeds?.latest.fetched?'Last price sync '+date(feeds.latest.fetched)+'. ':'')+'Retrying automatically.';
-  $('saved').textContent = stats?.length ? 'Local history · '+fmt(stats.reduce((n,r)=>n+r.records,0))+' records' : 'Waiting for first collection';
+  $('saved').textContent = stats?.length ? 'Price history · '+fmt(stats.reduce((n,r)=>n+r.records,0))+' records' : 'Waiting for first collection';
   if (feeds) $('feed-status').innerHTML = Object.entries(feeds).map(([key,f])=>
     `<div><b>${key}</b><span>${f.error?esc(f.error)+' · ':''}${f.bucket?'Interval from '+date(f.bucket):'Synced '+date(f.fetched)}</span></div>`).join('');
   document.querySelectorAll('time[data-time]').forEach(t=> {
@@ -429,14 +437,15 @@ async function sync() {
     byId = new Map(items.map(i=>[i.id,i]));
     feeds = data.feeds;
     stats = data.stats;
-    needsRestart = offline = false;
+    offline = false;
+    connectionHint = '';
     const due = Math.min(...Object.values(feeds).map(f=>f.next));
     nextLocal = Math.max(now()+3,Math.min(now()+62,due+2));
   } catch (error) {
     if (active!==session) return;
-    needsRestart = error.message==='World mismatch';
+    connectionHint = error instanceof MarketSetupError ? error.message : '';
     offline = true;
-    nextLocal = now()+(needsRestart?60:10);
+    nextLocal = now()+(connectionHint?60:10);
   } finally {if (active===session) refreshing = false;}
   loadSuggestions();
   render(true);

@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: osrs-flipper-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
