@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1015">
+  <title>Market scanner · OSRSFlipper</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="#scanner"><img src="/logo.svg" alt="" width="40" height="40"><span>OSRS<b>Flipper</b></span></a>
+      <nav aria-label="Main">
+        <a href="#scanner"><i data-icon="scan"></i>Scanner</a>
+        <a href="#f2p"><i data-icon="shield"></i>Free to play</a>
+        <a href="#suggested" aria-label="Suggested Items"><i data-icon="sparkles"></i><span>Suggested<span class="nav-extra"> Items</span></span></a>
+        <a href="#favourites"><i data-icon="star"></i>Favourites<span id="fav-count" hidden></span></a>
+        <a href="#history"><i data-icon="history"></i>History</a>
+      </nav>
+      <div class="status">
+        <span id="live" class="wait">Connecting</span>
+        <span class="timer"><i data-icon="refresh"></i><span id="countdown">Syncing</span></span>
+        <button class="icon" id="help" title="Market data and calculations" aria-label="Market data and calculations"><i data-icon="help"></i></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="warning" role="status" hidden></div>
+    <div class="heading">
+      <h1 id="title">Market scanner</h1>
+      <span class="count" id="matches" aria-live="polite"></span>
+      <div id="worlds" class="segments" role="group" aria-label="Grand Exchange market">
+        <button data-world="regular" aria-pressed="true"><i data-icon="globe"></i>Regular Worlds</button>
+        <button data-world="hardcore" aria-pressed="false"><i data-icon="skull"></i>Hardcore Worlds</button>
+      </div>
+      <div id="tools">
+        <div class="budget-wrap">
+          <button class="control" id="budget" aria-haspopup="dialog" aria-expanded="false"><i data-icon="coins"></i><span id="budget-value">Any budget</span><i data-icon="down"></i></button>
+          <form id="budget-form" class="panel" role="dialog" aria-label="Set budget" hidden>
+            <label>Available GP<input id="amount" placeholder="e.g. 5m or 5,000,000" autocomplete="off"></label>
+            <div class="quick"><button type="button">1m</button><button type="button">5m</button><button type="button">10m</button><button type="button">100m</button></div>
+            <div class="actions"><button type="button" class="quiet" id="budget-clear">No limit</button><button class="primary">Apply</button></div>
+          </form>
+        </div>
+        <button class="control" id="filters"><i data-icon="sliders"></i>Filters<span id="filter-count" hidden></span></button>
+      </div>
+    </div>
+    <div class="layout">
+      <section id="scanner" class="panel" aria-label="Market items">
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input id="query" type="search" placeholder="Search items..." aria-label="Search by item or ID" autocomplete="off"><kbd>/</kbd></label>
+          <div class="segments" id="presets" role="group" aria-label="Market preset">
+            <button data-mode="active" title="Profitable, both trades within 15 minutes, at least 250 traded last hour">Active flips</button>
+            <button data-mode="bulk" title="Active flips with at least 10,000 traded last hour">High volume</button>
+            <button data-mode="all" title="Include stale, unpriced and unprofitable items">All items</button>
+          </div>
+          <div class="segments" id="suggestion-tools" hidden>
+            <button id="best-picks" aria-pressed="true"><i data-icon="sparkles"></i>Best picks</button>
+            <button id="ranking-help" aria-haspopup="dialog"><i data-icon="help"></i>How ranking works</button>
+          </div>
+        </div>
+        <div class="scroll">
+          <table id="market">
+            <thead><tr id="columns"></tr></thead>
+            <tbody id="results"></tbody>
+          </table>
+        </div>
+        <div id="empty" class="blank" hidden></div>
+        <div id="pagination"></div>
+      </section>
+      <section id="archive" class="panel" aria-label="Recorded history" hidden>
+        <div class="archive-top"><span><i data-icon="database"></i><strong>Local archive</strong></span><small id="archive-since"></small></div>
+        <div id="totals"></div>
+        <div class="toolbar">
+          <label class="search"><i data-icon="search"></i><input id="lookup" type="search" placeholder="Find an item..." list="names" aria-label="Item history" autocomplete="off"></label>
+          <datalist id="names"></datalist>
+          <div class="segments" id="periods" role="group" aria-label="Recorded feed"><button data-feed="latest">Quotes</button><button data-feed="5m">5 min</button><button data-feed="1h">1 hour</button></div>
+        </div>
+        <div id="records"></div>
+        <div class="actions"><button class="control" id="newer">Newer</button><button class="control" id="older">Older</button></div>
+      </section>
+      <aside id="details" aria-label="Item details" hidden>
+        <section class="panel item">
+          <div id="item-heading"></div>
+          <div id="outside" hidden>This item moved off the current page. <button id="unpin">Clear selection</button></div>
+          <div id="reason" hidden></div>
+          <div id="prices"></div>
+          <div id="ranges" role="group" aria-label="Wiki price history"></div>
+          <div id="chart"></div>
+          <div id="volume"></div>
+          <div id="summary"></div>
+        </section>
+        <section id="calculator" class="panel">
+          <div class="calc-head"><i data-icon="calculator"></i><h2>Flip calculator</h2><button class="icon" id="reset-calc" title="Reset calculation" aria-label="Reset calculation"><i data-icon="reset"></i></button></div>
+          <div class="qty-line"><label for="quantity">Quantity</label><div class="step"><button id="minus" aria-label="Decrease quantity">−</button><input id="quantity" type="number" value="1" min="1" step="1" aria-label="Quantity"><button id="plus" aria-label="Increase quantity">+</button></div><button id="max">Max</button></div>
+          <div id="calculation"></div>
+        </section>
+      </aside>
+    </div>
+    <footer><button id="recording"><i data-icon="database"></i><span id="saved">Connecting to local archive</span></button><span>Market data from <a id="wiki-market" href="https://prices.runescape.wiki/osrs/" target="_blank" rel="noopener">OSRS Wiki <i data-icon="external"></i></a></span></footer>
+  </main>
+  <dialog id="filter-dialog">
+    <form id="filter-form">
+      <div class="dialog-head"><h2>Filter items</h2><button type="button" class="icon close" aria-label="Close filters"><i data-icon="close"></i></button></div>
+      <p id="filter-note">These filters apply within the selected market preset.</p>
+      <div class="fields">
+        <label>Account type<select name="members"><option value="">All items</option><option value="free">Free to play</option><option value="members">Members only</option></select></label>
+        <label>Max trade age<select name="age"><option value="">Any age</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="1440">1 day</option></select></label>
+        <label>Min net profit (GP)<input name="net" type="number" min="0" placeholder="Any"></label>
+        <label>Min ROI (%)<input name="roi" type="number" min="0" step="any" placeholder="Any"></label>
+        <label>Min hourly volume<input name="volume" type="number" min="0" placeholder="Any"></label>
+        <label>Max buy price (GP)<input name="price" type="number" min="1" placeholder="Any"></label>
+        <label class="full">Min total profit at limit or budget (GP)<input name="total" type="number" min="0" placeholder="Any"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="positive">Profitable after tax only</label>
+      <div class="actions"><button type="button" class="quiet" id="clear-filters">Reset filters</button><button class="primary">Apply filters</button></div>
+    </form>
+  </dialog>
+  <dialog id="ranking-dialog" aria-labelledby="ranking-title">
+    <div class="dialog-head"><h2 id="ranking-title">How ranking works</h2><button class="icon close" aria-label="Close ranking help"><i data-icon="close"></i></button></div>
+    <h3>Which items qualify?</h3>
+    <p id="ranking-window"></p>
+    <p id="ranking-age"></p>
+    <h3>Confidence out of 100</h3>
+    <p>Scores rise with more observations, consistent profit, steady prices, recent trades and volume on both sides. Thin margins and unusual price jumps lower the score. It measures the strength of the evidence. A score of 70 does not mean a 70% chance of profit.</p>
+    <h3>Best picks</h3>
+    <p>We weigh confidence, potential batch profit and ROI using the lower of the current and median net profit per item. Batch size uses <span id="batch-share"></span> on the quieter side, rounded down with a minimum of one, subject to your budget and the buy limit. Unknown limits use one item.</p>
+    <p>The table and calculator use current prices. Offers may not fill at those prices.</p>
+  </dialog>
+  <dialog id="info-dialog">
+    <div class="dialog-head"><h2>Market data</h2><button class="icon close" aria-label="Close information"><i data-icon="close"></i></button></div>
+    <div id="feed-status"></div>
+    <h3>Finding active flips</h3>
+    <p>Active flips have positive net profit, a trade on each side in the past 15 minutes and at least 250 units traded in the last reported hour. High volume raises this to 10,000. All items removes these conditions. Volume uses completed Wiki intervals, which can lag behind live trades.</p>
+    <h3>Prices and profit</h3>
+    <p>Buy targets use the latest instant sell. Sell targets use the latest instant buy. These are completed trades. Offers at these prices may not fill. The chart shows Wiki averages and volume for each interval.</p>
+    <p>Net profit subtracts the buy price and GE tax from the sell price. Tax is 2% rounded down per item, capped at 5 million GP, with <a href="https://oldschool.runescape.wiki/w/Grand_Exchange#Exempt_from_tax" target="_blank" rel="noopener">exemptions</a>. ROI divides net profit by buy price.</p>
+    <p>The calculator assumes an unused four-hour buy limit. Entering a budget also caps quantities by available GP. History records changed quotes and reported intervals while the server runs.</p>
+  </dialog>
+</body>
+</html>
