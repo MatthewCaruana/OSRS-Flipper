@@ -18,6 +18,8 @@ Use **New > Blueprint** with [render.yaml](render.yaml) to create a free Node **
 
 Render supplies `RENDER`, `RENDER_EXTERNAL_HOSTNAME` and `PORT`. On Render the server listens on `0.0.0.0` and accepts the assigned `onrender.com` hostname. The hosted scanner and its market history are public.
 
+For a [custom domain](https://render.com/docs/custom-domains), set `CUSTOM_DOMAINS` in the Web Service's **Environment** and deploy before verifying the domain. Use a comma-separated list of exact hostnames such as `www.example.com,example.com`, without protocols, paths or ports. Include all verified domains because Render may use any of them for [health checks](https://render.com/docs/health-checks). Unlisted hosts receive HTTP 403. Local runs ignore this setting.
+
 Open the **Web Service** URL and check that `/api/market?world=regular` returns JSON. If the page loads but that request returns 404 or HTML, check whether you opened a Static Site. Pushing `render.yaml` does not convert an existing Static Site. Browser settings stay with the URL where you saved them.
 
 Use one instance. [Free services](https://render.com/docs/free) sleep after 15 idle minutes and lose their SQLite history on sleep, restart or redeploy. For continuous collection and durable history, attach a [persistent disk](https://render.com/docs/disks) to a paid instance at `/opt/render/project/src/data`. The hosted archive starts empty and is separate from the one on your computer.

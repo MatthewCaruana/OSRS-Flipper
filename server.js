@@ -8,7 +8,7 @@ const host = externalHost ? '0.0.0.0' : '127.0.0.1';
 const dir = fileURLToPath(new URL('data/',import.meta.url));
 await mkdir(dir,{recursive:true});
 const markets = openMarkets(dir);
-const server = createMarketServer(markets,{externalHost});
+const server = createMarketServer(markets,{externalHost, customDomains:process.env.CUSTOM_DOMAINS});
 
 server.listen(port,host,()=>{
   const url = externalHost ? 'https://' + externalHost : 'http://' + host + ':' + server.address().port;
